@@ -9,6 +9,7 @@ with optional AMD GPU (HIP) acceleration. Extracted from
 | [`extensions/seamless_m4t_v2`](extensions/seamless_m4t_v2/README.md) | SeamlessM4T v2 large: speech recognition and translation, text translation, TTS and speech to speech (`seamless-m4t-v2`, `seamless-m4t-v2-tts`) |
 | [`extensions/seamless_expressive`](extensions/seamless_expressive/README.md) | SeamlessExpressive extension |
 | [`tools/seamless_to_gguf.py`](tools/SEAMLESS_GGUF.md) | Converter from the Hugging Face weights of `facebook/seamless-m4t-v2-large` to GGUF (`f32`, `f16`, `q8_0`) with verification |
+| [`tools/create-gufo-extension.sh`](tools/create-gufo-extension.sh) | Generator of skeletons for new Gufo extensions |
 
 ## Quick start
 
