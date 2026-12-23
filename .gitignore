@@ -1,0 +1,7 @@
+# Binarios compilados de las herramientas
+extensions/*/tools/seamless_cli
+extensions/*/tools/seamless_cli_gpu
+extensions/*/tools/seamless_server
+# Pesos y GGUF: licencia CC-BY-NC, no se versionan
+*.gguf
+*.safetensors
