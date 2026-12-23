@@ -16,6 +16,6 @@ Piezas del modelo (checkpoints fairseq2 `.pt`): `m2m_expressive_unity.pt` (UnitY
 
 ## Descargar el modelo
 
-    tools/download_model.sh      # -> /home/michel/Proyectos/voxbridge_seamless_m4t/models/seamless-expressive
+    tools/download_model.sh      # -> ./models/seamless-expressive
 
 Licencia de los pesos: "other" (Seamless Expressive License, no comercial).
