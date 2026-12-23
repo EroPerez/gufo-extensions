@@ -71,7 +71,9 @@ Example:
 
 It returns a 16 kHz mono WAV; the translated text is in the `X-Text` header
 (URL-escaped). It accepts PCM16/24 or float32 WAV at any sample rate and channel count
-(converted to 16 kHz mono), up to 3600 s on both endpoints (long audio is chunked). It serves one request at a time and has no
+(converted to 16 kHz mono), up to 3600 s on both endpoints (long audio is chunked). Each connection is
+read in its own thread, so an idle one does not hold up the rest; the model serves one
+request at a time. It has no
 authentication: do not expose it outside the machine. Measured on GPU: 6 s of audio in
 ~0.7 s once warm (encoder 0.10 s, decoder 0.38 s, T2U 0.11 s, vocoder 0.12 s). It does
 not go through Gufo, LiteLLM or Open WebUI.
