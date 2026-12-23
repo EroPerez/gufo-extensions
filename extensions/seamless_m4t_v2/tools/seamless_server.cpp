@@ -11,8 +11,9 @@
 //        igual, pero responde JSON {"text": ...} (voz a texto; trocea los audios
 //        largos en silencios). Ambos aceptan `beams` (1-16, busqueda con haz).
 //   GET  /health, GET /v1/languages
-// Atiende una peticion a la vez. Sin autenticacion: escucha solo en 127.0.0.1
-// salvo que se indique otro --host.
+// Cada conexion se lee en su hilo, asi que una inactiva no bloquea a las demas; el
+// modelo atiende una peticion a la vez. Sin autenticacion: escucha solo en
+// 127.0.0.1 salvo que se indique otro --host.
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -20,13 +21,22 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
+#include <exception>
+#include <future>
 #include <map>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "../src/seamless_model.hpp"
@@ -34,6 +44,49 @@
 namespace {
 
 constexpr std::size_t kMaxBody = 64u << 20;  // 64 MiB
+constexpr int kHeaderSeconds = 10;           // plazo total para recibir las cabeceras
+constexpr int kIoSeconds = 60;               // espera maxima sin avance en cuerpo y respuesta
+constexpr int kMaxConnections = 64;
+
+// Cola de trabajos del modelo: los ejecuta el hilo principal, de uno en uno.
+class ModelQueue {
+ public:
+  // Encola `fn` y espera a que termine; propaga sus excepciones.
+  template <typename F>
+  void Run(F&& fn) {
+    std::packaged_task<void()> task(std::forward<F>(fn));
+    std::future<void> done = task.get_future();
+    {
+      std::lock_guard<std::mutex> lock(mutex_);
+      tasks_.push_back(std::move(task));
+    }
+    ready_.notify_one();
+    done.get();
+  }
+
+  [[noreturn]] void Work() {
+    for (;;) {
+      std::unique_lock<std::mutex> lock(mutex_);
+      ready_.wait(lock, [this] { return !tasks_.empty(); });
+      std::packaged_task<void()> task = std::move(tasks_.front());
+      tasks_.pop_front();
+      lock.unlock();
+      task();
+    }
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable ready_;
+  std::deque<std::packaged_task<void()>> tasks_;
+};
+
+void SetTimeout(int fd, int option, std::chrono::microseconds t) {
+  timeval tv{};
+  tv.tv_sec = static_cast<time_t>(t.count() / 1000000);
+  tv.tv_usec = static_cast<suseconds_t>(t.count() % 1000000);
+  setsockopt(fd, SOL_SOCKET, option, &tv, sizeof tv);
+}
 
 struct Request {
   std::string method, path;
@@ -78,7 +131,12 @@ bool ReadRequest(int fd, Request* r) {
   std::string buf;
   char tmp[65536];
   std::size_t header_end = std::string::npos;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kHeaderSeconds);
   while (header_end == std::string::npos) {
+    const auto left = std::chrono::duration_cast<std::chrono::microseconds>(
+        deadline - std::chrono::steady_clock::now());
+    if (left.count() <= 0) return false;
+    SetTimeout(fd, SO_RCVTIMEO, left);
     ssize_t n = ::recv(fd, tmp, sizeof tmp, 0);
     if (n <= 0) return false;
     buf.append(tmp, static_cast<std::size_t>(n));
@@ -122,6 +180,7 @@ bool ReadRequest(int fd, Request* r) {
   auto it = r->headers.find("content-length");
   if (it != r->headers.end()) want = static_cast<std::size_t>(std::strtoull(it->second.c_str(), nullptr, 10));
   if (want > kMaxBody) return false;
+  SetTimeout(fd, SO_RCVTIMEO, std::chrono::seconds(kIoSeconds));
   while (r->body.size() < want) {
     ssize_t n = ::recv(fd, tmp, sizeof tmp, 0);
     if (n <= 0) return false;
@@ -266,7 +325,7 @@ std::string EncodeWav16k(const float* x, std::size_t n) {
   return o;
 }
 
-void Handle(int fd, seamless::SeamlessModel& model) {
+void Handle(int fd, seamless::SeamlessModel& model, ModelQueue& queue) {
   Request r;
   if (!ReadRequest(fd, &r)) { Error(fd, 400, "Bad Request", "malformed or too large request"); return; }
   if (r.method == "GET" && r.path == "/health") { Send(fd, 200, "OK", "application/json", "{\"status\":\"ok\"}"); return; }
@@ -288,14 +347,19 @@ void Handle(int fd, seamless::SeamlessModel& model) {
     Error(fd, 400, "Bad Request", "audio longer than 3600 s");
     return;
   }
-  if (!Param(r, "beams").empty()) model.set_num_beams(std::atoi(Param(r, "beams").c_str()));
+  const std::string beams = Param(r, "beams");
   const std::string lang = model.ResolveLanguage(Param(r, "language", "eng"));
   if (lang.empty()) { Error(fd, 400, "Bad Request", "unsupported language"); return; }
   const int speaker = std::atoi(Param(r, "speaker", "0").c_str());
   if (speaker < 0 || speaker > 199) { Error(fd, 400, "Bad Request", "speaker must be 0-199"); return; }
+  bool ok = false;
   if (s2tt) {
     seamless::TextResult t;
-    if (!model.TranslateSpeech(pcm.data(), pcm.size(), lang, model.default_max_new_tokens(), &t, &err)) {
+    queue.Run([&] {
+      if (!beams.empty()) model.set_num_beams(std::atoi(beams.c_str()));
+      ok = model.TranslateSpeech(pcm.data(), pcm.size(), lang, model.default_max_new_tokens(), &t, &err);
+    });
+    if (!ok) {
       Error(fd, 422, "Unprocessable Entity", err); return;
     }
     Send(fd, 200, "OK", "application/json", "{\"text\":\"" + JsonEscape(t.text) + "\"}");
@@ -303,7 +367,11 @@ void Handle(int fd, seamless::SeamlessModel& model) {
   }
   if (!model.HasSpeechLanguage(lang)) { Error(fd, 400, "Bad Request", "the language has no speech output"); return; }
   seamless::SpeechResult out;
-  if (!model.SpeechToSpeech(pcm.data(), pcm.size(), lang, speaker, model.default_max_new_tokens(), &out, &err)) {
+  queue.Run([&] {
+    if (!beams.empty()) model.set_num_beams(std::atoi(beams.c_str()));
+    ok = model.SpeechToSpeech(pcm.data(), pcm.size(), lang, speaker, model.default_max_new_tokens(), &out, &err);
+  });
+  if (!ok) {
     Error(fd, 422, "Unprocessable Entity", err); return;
   }
   std::fprintf(stderr, "s2st %.1fs -> %s: \"%s\" (encoder %.0f ms, decoder %.0f ms, t2u %.0f ms, vocoder %.0f ms)\n",
@@ -311,6 +379,40 @@ void Handle(int fd, seamless::SeamlessModel& model) {
                out.text.decode_ms, out.t2u_ms, out.vocoder_ms);
   Send(fd, 200, "OK", "audio/wav", EncodeWav16k(out.wav.data(), out.trimmed_samples),
        "X-Text: " + UrlEncode(out.text.text) + "\r\nX-Units: " + std::to_string(out.units.size()) + "\r\n");
+}
+
+[[noreturn]] void AcceptLoop(int s, seamless::SeamlessModel& model, ModelQueue& queue) {
+  static std::atomic<int> active{0};
+  for (;;) {
+    int c = ::accept(s, nullptr, nullptr);
+    if (c < 0) {  // p. ej., sin descriptores libres: no girar en vacio
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      continue;
+    }
+    SetTimeout(c, SO_SNDTIMEO, std::chrono::seconds(kIoSeconds));
+    if (active.load() >= kMaxConnections) {
+      Error(c, 503, "Service Unavailable", "too many connections");
+      ::close(c);
+      continue;
+    }
+    ++active;
+    try {
+      std::thread([c, &model, &queue] {
+        try {
+          Handle(c, model, queue);
+        } catch (const std::exception& e) {
+          std::fprintf(stderr, "error al atender la peticion: %s\n", e.what());
+          Error(c, 500, "Internal Server Error", "internal error");
+        }
+        ::close(c);
+        --active;
+      }).detach();
+    } catch (const std::exception& e) {  // no se pudo crear el hilo
+      std::fprintf(stderr, "no se pudo atender la conexion: %s\n", e.what());
+      ::close(c);
+      --active;
+    }
+  }
 }
 
 }  // namespace
@@ -330,15 +432,11 @@ int main(int argc, char** argv) {
   setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
   sockaddr_in a{}; a.sin_family = AF_INET; a.sin_port = htons(static_cast<uint16_t>(port));
   if (inet_pton(AF_INET, host.c_str(), &a.sin_addr) != 1 ||
-      bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(s, 8) != 0) {
+      bind(s, reinterpret_cast<sockaddr*>(&a), sizeof a) != 0 || listen(s, 64) != 0) {
     std::perror("bind/listen"); return 1;
   }
   std::fprintf(stderr, "seamless_server escuchando en %s:%d\n", host.c_str(), port);
-  for (;;) {
-    int c = ::accept(s, nullptr, nullptr);
-    if (c < 0) continue;
-    timeval tv{60, 0}; setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    Handle(c, *model);
-    ::close(c);
-  }
+  ModelQueue queue;
+  std::thread([s, &model, &queue] { AcceptLoop(s, *model, queue); }).detach();
+  queue.Work();
 }
