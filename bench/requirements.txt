@@ -1,0 +1,4 @@
+# Opcionales: sin ellos el banco mide velocidad y errores, no la calidad.
+numpy
+faster-whisper
+sherpa-onnx

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "name": "neutts_mini",
+  "version": "0.1.0",
+  "api_version": ">= 0.3.0",
+  "entry": "neutts_mini_register",
+  "registration_target": "gufo_neutts_mini",
+  "depends": [],
+  "platforms": [
+    "linux"
+  ],
+  "providers": [
+    {
+      "id": "neutts-mini-1",
+      "capability": "speech_synthesis",
+      "keys": [
+        "gguf:minitts"
+      ],
+      "model_ids": [
+        "neutts-mini-1"
+      ],
+      "target": "gufo_neutts_mini",
+      "entry": "neutts_mini_provider_register"
+    }
+  ],
+  "options": [],
+  "targets": {
+    "gufo_neutts_mini": {
+      "requires": []
+    }
+  },
+  "licenses": [
+    "LICENSE"
+  ]
+}

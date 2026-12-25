@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "name": "openvoice_vc",
+  "version": "0.1.0",
+  "api_version": ">= 0.3.0",
+  "entry": "openvoice_vc_register",
+  "registration_target": "gufo_openvoice_vc",
+  "depends": [],
+  "platforms": ["linux"],
+  "providers": [
+    {
+      "id": "openvoice-vc",
+      "capability": "audio_generation",
+      "keys": ["gguf:audiocpp"],
+      "model_ids": ["openvoice-vc"],
+      "target": "gufo_openvoice_vc",
+      "entry": "openvoice_vc_provider_register"
+    }
+  ],
+  "options": [
+    {
+      "name": "--vc-voices",
+      "type": "path",
+      "commands": ["serve audio-generation"],
+      "providers": ["openvoice-vc"],
+      "help": "Folder of target voices: one WAV per voice, named <voice>.wav"
+    }
+  ],
+  "targets": {"gufo_openvoice_vc": {"requires": []}},
+  "licenses": ["LICENSE"]
+}
