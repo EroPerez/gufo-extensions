@@ -4,6 +4,8 @@ Extensions for [Gufo](https://github.com/gufo-org/gufo). The SeamlessM4T ones ar
 C++ (no ggml, no torch), with optional AMD GPU (HIP) acceleration. Extracted from
 [strix-serve](https://github.com/EroPerez/strix-serve), with its history.
 
+**En español:** [resumen de las extensiones y cómo usarlas](EXTENSIONES.md).
+
 | Folder | What it is |
 |---|---|
 | [`extensions/seamless_m4t_v2`](extensions/seamless_m4t_v2/README.md) | SeamlessM4T v2 large: speech recognition and translation, text translation, TTS and speech to speech (`seamless-m4t-v2`, `seamless-m4t-v2-tts`) |
