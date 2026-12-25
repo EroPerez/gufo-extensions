@@ -40,7 +40,10 @@ def read_wav(data):
     with wave.open(io.BytesIO(data)) as w:
         if w.getsampwidth() != 2:
             raise ValueError("expected 16-bit PCM")
+        expected = w.getnframes() * w.getsampwidth() * w.getnchannels()
         frames = w.readframes(w.getnframes())
+        if not expected or len(frames) != expected:
+            raise ValueError(f"truncated or empty WAV: {len(frames)} of {expected} bytes")
         rate, channels = w.getframerate(), w.getnchannels()
     return frames, rate, channels
 
@@ -142,8 +145,8 @@ def stream_first_audio(url, body):
         if not response.read1(65536):
             raise ValueError("empty stream")
         first = time.time() - start
-        while response.read(65536):
-            pass
+        # Sin tamano: asi una respuesta cortada lanza IncompleteRead.
+        response.read()
     return first
 
 
@@ -161,7 +164,12 @@ def run_tts(args, transcribe):
             row.update(ok=False, error=f"HTTP {status}: {data[:160]!r}")
             rows.append(row)
             continue
-        row["audio_s"] = round(seconds(data), 2)
+        try:
+            row["audio_s"] = round(seconds(data), 2)
+        except (ValueError, EOFError, wave.Error) as error:
+            row.update(ok=False, error=f"WAV: {error}")
+            rows.append(row)
+            continue
         row["rtf"] = round(row["seconds"] / max(row["audio_s"], 1e-6), 3)
         language = case.get("asr")
         heard, _ = transcribe(data, language)
@@ -195,6 +203,8 @@ def convert(url, model, body, timeout=900):
     deadline = time.time() + timeout
     while time.time() < deadline:
         status, data = http(f"{path}/{job}")
+        if status != 200:
+            return None, f"poll: HTTP {status}: {data[:200]!r}"
         state = json.loads(data)
         if state["status"] == "completed":
             status, data = http(f"{path}/{job}/content")
@@ -215,12 +225,15 @@ def data_url(data):
 
 def run_vc(args, transcribe):
     speaker = Speaker(args.speaker_model)
-    targets = {Path(p).stem: Path(p).read_bytes() for p in args.target}
+    # Dos ficheros pueden llamarse igual: entonces la etiqueta es la ruta.
+    stems = [Path(p).stem for p in args.target]
+    targets = [(s if stems.count(s) == 1 else p, Path(p).read_bytes())
+               for s, p in zip(stems, args.target)]
     rows = []
     for source_path in args.source:
         source = Path(source_path).read_bytes()
         said, language = transcribe(source)
-        for name, target in targets.items():
+        for name, target in targets:
             row = {"case": f"{Path(source_path).stem}->{name}", "ok": True}
             start = time.time()
             out, error = convert(args.url, args.model, {
@@ -232,7 +245,12 @@ def run_vc(args, transcribe):
                 row.update(ok=False, error=error)
                 rows.append(row)
                 continue
-            row["audio_s"] = round(seconds(out), 2)
+            try:
+                row["audio_s"] = round(seconds(out), 2)
+            except (ValueError, EOFError, wave.Error) as error:
+                row.update(ok=False, error=f"WAV: {error}")
+                rows.append(row)
+                continue
             row["rtf"] = round(row["seconds"] / max(row["audio_s"], 1e-6), 3)
             row["ok"] = abs(row["audio_s"] - seconds(source)) <= 0.1 + 0.01 * seconds(source)
             heard, _ = transcribe(out, language)
@@ -251,7 +269,7 @@ def run_vc(args, transcribe):
             rows.append(row)
 
     voice = data_url(Path(args.source[0]).read_bytes())
-    target = {"target_audio": b64(next(iter(targets.values())))}
+    target = {"target_audio": b64(targets[0][1])}
     errors = [
         ("no_source", {"gufo": target}),
         ("no_target", {"reference_audio": voice}),

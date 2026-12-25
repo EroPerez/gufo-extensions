@@ -134,6 +134,9 @@ used a synthetic recording as its source, not a human one.
 
 ## Limits
 
+* A cloned voice is written to a private temporary folder and deleted as soon as it is
+  loaded. If the process is killed in between, `neutts_voice-*` stays in `TMPDIR`: on a
+  persistent temporary volume, clear it.
 * Gufo rejects `input` over 16384 UTF-8 bytes.
 * Errors found by the engine (unsupported language, nothing to say) are returned as
   HTTP 500 `generation_failed`: Gufo's TTS interface cannot mark a request as invalid.

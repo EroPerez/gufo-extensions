@@ -46,7 +46,8 @@ int main() {
   std::string error;
   Check(ParseWav(wav, &audio, &error) && audio.rate == rate &&
             audio.samples.size() == 1 && audio.samples[0] == 0.0F, "wav");
-  Check(!ParseWav({wav, 20}, &audio, &error), "truncated wav");
+  Check(!ParseWav({wav, 20}, &audio, &error), "truncated header");
+  Check(!ParseWav({wav, sizeof wav - 2}, &audio, &error), "truncated data");
   Check(!ParseWav({}, &audio, &error), "empty wav");
 
   std::printf("%s (%d failures)\n", failures ? "FAILED" : "OK", failures);

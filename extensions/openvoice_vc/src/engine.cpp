@@ -147,6 +147,11 @@ bool Engine::Convert(const Audio& source, const Audio& target,
     }
     out->insert(out->end(), samples, samples + frames);
   }
+  // Cancelado durante el ultimo trozo.
+  if (progress && !progress(pieces.size(), pieces.size())) {
+    *error = "cancelled";
+    return false;
+  }
   return true;
 }
 

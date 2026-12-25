@@ -65,8 +65,16 @@ std::filesystem::path ExtractAssets(std::string* error) {
   }
   // Sin cache escribible: una carpeta privada del proceso (mkdtemp, para no
   // confiar en una ruta predecible de /tmp).
-  static fs::path fallback;
-  if (fallback.empty()) {
+  // Se borra al salir el proceso (o descargarse el modulo), cuando ya no queda
+  // ningun motor; la cache persistente no se toca.
+  static struct Fallback {
+    fs::path path;
+    ~Fallback() {
+      std::error_code ignored;
+      if (!path.empty()) fs::remove_all(path, ignored);
+    }
+  } fallback;
+  if (fallback.path.empty()) {
     std::error_code ec;
     const fs::path tmp = fs::temp_directory_path(ec);
     if (ec) {
@@ -78,9 +86,9 @@ std::filesystem::path ExtractAssets(std::string* error) {
       *error = "cannot create a temporary folder for the voices";
       return {};
     }
-    fallback = pattern;
+    fallback.path = pattern;
   }
-  return WriteAll(fallback, error) ? fallback : fs::path{};
+  return WriteAll(fallback.path, error) ? fallback.path : fs::path{};
 }
 
 }  // namespace neutts_ext

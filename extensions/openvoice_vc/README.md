@@ -64,4 +64,5 @@ from the model or the engine, not from this extension. It was not compared with 
 original PyTorch OpenVoice. Not tested: ARM64, the `gufo-runtime` container, concurrent
 jobs, and how natural the result sounds.
 
+    cd extensions/openvoice_vc   # from the repository root
     g++ -std=c++20 -Isrc tests/audio_test.cpp src/audio.cpp && ./a.out

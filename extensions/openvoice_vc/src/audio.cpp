@@ -44,6 +44,8 @@ bool ParseWav(std::span<const unsigned char> bytes, Audio* out,
       if ((!pcm && !real) || channels < 1 || channels > 16 || rate < 1000 ||
           rate > 192000)
         return fail("unsupported WAV format (use PCM 16/24/32 or float 32)");
+      // 0xFFFFFFFF: tamano desconocido, de quien escribe el WAV en directo.
+      if (size > have && size != 0xFFFFFFFFu) return fail("truncated WAV file");
       const int width = bits / 8;
       const std::size_t frames =
           have / static_cast<std::size_t>(width * channels);
