@@ -93,6 +93,64 @@ Texto a voz, con traducción (`language` es el idioma del texto y `voice` el de 
 Voz a voz no existe en Gufo: se usa el servidor aparte `seamless_server`
 (ver su [README](extensions/seamless_m4t_v2/README.md)).
 
+## Con strix-serve
+
+Con [strix-serve](https://github.com/EroPerez/strix-serve) la extensión se compila dentro del
+contenedor de Gufo y los modelos van en `~/.strix-serve/engines/gufo/models`.
+**Estos pasos salen del código de `strix-serve`, pero aún no se han ejecutado con él.**
+
+    pip install -U huggingface_hub
+    M=~/.strix-serve/engines/gufo/models
+
+### NeuTTS
+
+Acepta antes los términos del modelo (ver arriba).
+
+    hf auth login
+    strix-serve gufo extension install extensions/neutts_mini --yes
+    extensions/neutts_mini/tools/get_model.sh $M/neutts-mini-1
+    echo "--model /models/neutts-mini-1" > $M/neutts-mini-1/strix-serve.args
+    strix-serve add tts neutts-mini-1
+
+La línea de `strix-serve.args` es necesaria: la carpeta tiene tres `.gguf` y `strix-serve`
+podría pasar el equivocado.
+
+### OpenVoice
+
+    strix-serve gufo extension install extensions/openvoice_vc --yes   # mira si dice Vulkan ON u OFF
+    extensions/openvoice_vc/tools/get_model.sh $M/openvoice-vc
+    mkdir -p $M/openvoice-vc/voces                                     # un WAV por voz
+    printf '%s\n' "--vc-voices /models/openvoice-vc/voces" "--root /tmp/media-jobs" \
+      > $M/openvoice-vc/strix-serve.args
+    strix-serve add audio-generation openvoice-vc
+
+Con `Vulkan OFF` funciona en CPU. Para forzar la CPU en un módulo con Vulkan, añade
+`OPENVOICE_VC_BACKEND=cpu` a `~/.strix-serve/engines/gufo/config`.
+
+### SeamlessM4T v2
+
+Genera antes el GGUF (ver [Voz a texto y traducción](#voz-a-texto-y-traducción-seamless_m4t_v2)).
+
+    strix-serve gufo extension install extensions/seamless_m4t_v2 --yes
+    mkdir -p $M/seamless-m4t-v2
+    cp models/seamless/m4t-f16.gguf $M/seamless-m4t-v2/
+    strix-serve add asr seamless-m4t-v2
+    strix-serve add tts seamless-m4t-v2
+
+### Probar
+
+`add` muestra la dirección de cada servicio (8081, 8082…); usa el puerto que te dé.
+
+    strix-serve gufo extension list
+    curl -s http://127.0.0.1:8081/v1/audio/speech -H 'Content-Type: application/json' \
+      -d '{"model":"gufo/neutts-mini-1-tts","input":"Hola","voice":"lucia",
+           "response_format":"wav"}' -o hola.wav
+
+* En la API cada modelo se llama `gufo/<id>-<modalidad>`, por ejemplo
+  `gufo/openvoice-vc-audio-generation`.
+* Sin el stack levantado, usa `strix-serve up --tts neutts-mini-1` en lugar de `add`.
+* Registros: `strix-serve logs gufo-neutts-mini-1-tts` (o el del servicio que sea).
+
 ## Banco de pruebas: `bench`
 
 Con el servidor ya en marcha:
