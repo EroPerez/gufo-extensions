@@ -78,12 +78,47 @@ std::unique_ptr<Engine> Engine::Open(const fs::path& model_root,
   int threads = 4;
   if (const char* value = std::getenv("OPENVOICE_VC_THREADS"))
     threads = std::atoi(value);
-  const audiocpp_backend_config backend{"cpu", 0, threads > 0 ? threads : 4};
-  if (audiocpp_session_create(engine->model_, "vc", "offline", &backend,
-                              nullptr, &engine->session_) != AUDIOCPP_OK) {
+  if (threads <= 0) threads = 4;
+  // "auto" usa la GPU si el modulo se compilo con ella y hay una.
+  std::string wanted = "auto";
+  if (const char* value = std::getenv("OPENVOICE_VC_BACKEND"))
+    if (*value != '\0') wanted = value;
+  if (wanted != "auto" && wanted != "cpu" && wanted != "vulkan") {
+    *error = "OPENVOICE_VC_BACKEND must be auto, cpu or vulkan";
+    return nullptr;
+  }
+  int device = 0;
+  bool chosen = false;
+  if (const char* value = std::getenv("OPENVOICE_VC_DEVICE"))
+    if (*value != '\0') {
+      device = std::atoi(value);
+      chosen = true;
+    }
+  const auto open = [&](const char* name) {
+    const audiocpp_backend_config backend{name, device, threads};
+    return audiocpp_session_create(engine->model_, "vc", "offline", &backend,
+                                   nullptr, &engine->session_) == AUDIOCPP_OK;
+  };
+  // "best" no mira el indice: con OPENVOICE_VC_DEVICE se pide esa GPU.
+  const char* first = wanted.c_str();
+  if (wanted == "auto") first = chosen ? "vulkan" : "best";
+  bool opened = open(first);
+  if (!opened && wanted == "auto") {
+    std::fprintf(stderr, "openvoice_vc: %s; using the CPU\n",
+                 LastError("GPU not usable").c_str());
+    device = 0;
+    opened = open("cpu");
+  }
+  if (!opened) {
     *error = LastError("cannot open a session");
     return nullptr;
   }
+  const char* used = nullptr;
+  const char* description = nullptr;
+  if (audiocpp_session_backend(engine->session_, &used, nullptr, nullptr,
+                               &description) == AUDIOCPP_OK)
+    std::fprintf(stderr, "openvoice_vc: backend %s (%s)\n", used,
+                 description != nullptr ? description : "");
   return engine;
 }
 

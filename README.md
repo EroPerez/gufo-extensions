@@ -11,7 +11,7 @@ C++ (no ggml, no torch), with optional AMD GPU (HIP) acceleration. Extracted fro
 | [`extensions/seamless_m4t_v2`](extensions/seamless_m4t_v2/README.md) | SeamlessM4T v2 large: speech recognition and translation, text translation, TTS and speech to speech (`seamless-m4t-v2`, `seamless-m4t-v2-tts`) |
 | [`extensions/seamless_expressive`](extensions/seamless_expressive/README.md) | SeamlessExpressive extension |
 | [`extensions/neutts_mini`](extensions/neutts_mini/README.md) | NeuTTS Mini 1: text to speech on the CPU, 9 languages, 22 voices, voice cloning (`neutts-mini-1`) |
-| [`extensions/openvoice_vc`](extensions/openvoice_vc/README.md) | OpenVoice V2 tone color converter: voice conversion on the CPU (`openvoice-vc`) |
+| [`extensions/openvoice_vc`](extensions/openvoice_vc/README.md) | OpenVoice V2 tone color converter: voice conversion on the CPU or a Vulkan GPU (`openvoice-vc`) |
 | [`bench`](bench/README.md) | Test bench for the speech extensions: speed, errors, intelligibility and speaker similarity |
 | [`tools/seamless_to_gguf.py`](tools/SEAMLESS_GGUF.md) | Converter from the Hugging Face weights of `facebook/seamless-m4t-v2-large` to GGUF (`f32`, `f16`, `q8_0`) with verification |
 | [`tools/create-gufo-extension.sh`](tools/create-gufo-extension.sh) | Generator of skeletons for new Gufo extensions |

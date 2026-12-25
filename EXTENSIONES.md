@@ -5,7 +5,7 @@ Guía rápida. El detalle de cada una está en el README de su carpeta.
 | Extensión | Qué hace | Modelo (`model`) | Hardware | Licencia del modelo |
 |---|---|---|---|---|
 | [`neutts_mini`](extensions/neutts_mini/README.md) | Texto a voz, 9 idiomas, 22 voces, clonación | `neutts-mini-1` | CPU | NeuTTS Open License 1.1 (con límite de facturación) |
-| [`openvoice_vc`](extensions/openvoice_vc/README.md) | Conversión de voz: mismas palabras, otra voz | `openvoice-vc` | CPU | MIT |
+| [`openvoice_vc`](extensions/openvoice_vc/README.md) | Conversión de voz: mismas palabras, otra voz | `openvoice-vc` | CPU o GPU (Vulkan: AMD, NVIDIA, Intel) | MIT |
 | [`seamless_m4t_v2`](extensions/seamless_m4t_v2/README.md) | Voz a texto, traducción y texto a voz | `seamless-m4t-v2`, `seamless-m4t-v2-tts` | CPU o GPU AMD | CC-BY-NC 4.0 (no comercial) |
 | [`seamless_expressive`](extensions/seamless_expressive/README.md) | **Esqueleto, sin terminar**: aún no se puede usar | `seamless-expressive` | — | No comercial |
 
@@ -48,6 +48,10 @@ El modelo pide aceptar sus términos en su
     extensions/openvoice_vc/tools/get_model.sh models/openvoice_vc     # 63 MB
     mkdir -p voces                                                     # un WAV por voz: voces/ana.wav
     gufo serve audio-generation --model models/openvoice_vc --vc-voices voces --port 8081
+
+**GPU:** instala antes `libvulkan-dev glslc spirv-headers` (nombres de Ubuntu); al compilar
+debe salir `openvoice_vc: Vulkan ON`. Al servir, `OPENVOICE_VC_BACKEND=auto|cpu|vulkan`
+(por defecto `auto`: GPU si la hay). Aún no se ha probado en una GPU física.
 
 Es un trabajo asíncrono: se crea, se consulta y se descarga.
 
