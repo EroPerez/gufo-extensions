@@ -33,7 +33,7 @@ fails if it cannot, and `OFF` leaves it out. A module built with Vulkan needs
 | Variable (when serving) | Meaning |
 |---|---|
 | `OPENVOICE_VC_BACKEND` | `auto` (default: a GPU if there is one, else the CPU), `cpu` or `vulkan` |
-| `OPENVOICE_VC_DEVICE` | GPU index (default 0) |
+| `OPENVOICE_VC_DEVICE` | GPU index (default: chosen automatically; `0` with `vulkan`) |
 
 The server log shows what is used: `openvoice_vc: backend vulkan (...)`.
 

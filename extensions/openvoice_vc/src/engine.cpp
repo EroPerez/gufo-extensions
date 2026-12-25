@@ -88,14 +88,21 @@ std::unique_ptr<Engine> Engine::Open(const fs::path& model_root,
     return nullptr;
   }
   int device = 0;
+  bool chosen = false;
   if (const char* value = std::getenv("OPENVOICE_VC_DEVICE"))
-    device = std::atoi(value);
+    if (*value != '\0') {
+      device = std::atoi(value);
+      chosen = true;
+    }
   const auto open = [&](const char* name) {
     const audiocpp_backend_config backend{name, device, threads};
     return audiocpp_session_create(engine->model_, "vc", "offline", &backend,
                                    nullptr, &engine->session_) == AUDIOCPP_OK;
   };
-  bool opened = open(wanted == "auto" ? "best" : wanted.c_str());
+  // "best" no mira el indice: con OPENVOICE_VC_DEVICE se pide esa GPU.
+  const char* first = wanted.c_str();
+  if (wanted == "auto") first = chosen ? "vulkan" : "best";
+  bool opened = open(first);
   if (!opened && wanted == "auto") {
     std::fprintf(stderr, "openvoice_vc: %s; using the CPU\n",
                  LastError("GPU not usable").c_str());
