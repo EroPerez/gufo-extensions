@@ -17,7 +17,7 @@ inside the module.
 | Plain text | numbers, dates, times and prices are read out by libneutts' text front-end |
 | 22 stock voices | `voice`: `auto` (default: the first voice of the language) or a name, see below |
 | Voice cloning | `reference_audio` (base64 WAV) with `reference_text`, or a `--voice` preset |
-| Long text | split at sentences (then commas, then spaces), up to 20000 characters, 150 ms pause between pieces |
+| Long text | split at sentences (then commas, then spaces), 150 ms pause between pieces |
 | Streaming | audio is sent as it is made; disconnecting stops the synthesis |
 | Seed | the request's `seed` (Gufo's default is 42): the same request gives the same audio |
 
@@ -106,14 +106,34 @@ generated audio).
 
 ## Status
 
-Checked with Gufo built from source (CPU only, extension API 0.3.139, commit `c49fc82`):
+Checked with the real model (revision `0d00c585`) on Gufo built from source (CPU only,
+extension API 0.3.139, commit `c49fc82`), x86-64, 4 cores. Each audio was transcribed with
+Whisper `small` and compared with the requested text.
 
 | Check | Result |
 |---|---|
-| Text splitting test | passes |
 | `gufo extension install` of this folder | builds and installs |
-| `gufo extension list` / `diagnose` | provider `neutts-mini-1` available |
-| `gufo serve tts` with placeholder GGUF files | the provider claims them, unpacks its 30 data and voice files and libneutts rejects them (`missing metadata`) |
-| **Speech with the real model** | **not tested yet** (the model is gated) |
-| Streaming, cancellation, voice cloning, Japanese | **not tested yet** |
-| Build inside the `gufo-runtime` container, ARM64 | **not tested** (the manifest says `linux`; only x86-64 was built) |
+| Load | 160 ms, about 180 MB of RSS (300 MB after all the tests) |
+| One sentence in each of the 9 languages | understood; transcripts match except for Whisper's spelling (traditional Chinese characters) |
+| The 22 stock voices | all speak; same result |
+| Speed (short sentences) | about 0.2 s per sentence, real-time factor about 0.05 (0.23 on the first Chinese request) |
+| Numbers, dates, prices (`es`, `en-GB`) | read correctly |
+| Long text (20 sentences, 90 s of audio) | 4.6 s, character error rate 0.02 |
+| Text that exceeds 30 s in one piece (digits) | split and retried, with and without streaming |
+| Streaming (`response_format: pcm`, `stream_format: audio`) | first audio after 60 to 70 ms |
+| Client disconnects mid-stream | synthesis stops, the next request is served at once |
+| Voice cloning (`reference_audio`) | text understood, pitch of the source kept (126 Hz vs 127 Hz); 1.7 s the first time, 0.2 s cached |
+| `--voice` preset | works |
+| Same `seed` / another `seed` | same audio / different audio |
+| Japanese, without and with its dictionary | clear error / understood |
+| Text splitting test | passes |
+
+Not tested: the build inside the `gufo-runtime` container, ARM64, concurrent requests,
+and how natural the voices sound (only that they can be understood). The cloning test
+used a synthetic recording as its source, not a human one.
+
+## Limits
+
+* Gufo rejects `input` over 16384 UTF-8 bytes.
+* Errors found by the engine (unsupported language, nothing to say) are returned as
+  HTTP 500 `generation_failed`: Gufo's TTS interface cannot mark a request as invalid.
