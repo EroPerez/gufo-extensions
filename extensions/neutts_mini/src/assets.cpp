@@ -67,8 +67,13 @@ std::filesystem::path ExtractAssets(std::string* error) {
   // confiar en una ruta predecible de /tmp).
   static fs::path fallback;
   if (fallback.empty()) {
-    std::string pattern =
-        (fs::temp_directory_path() / "neutts_mini-XXXXXX").string();
+    std::error_code ec;
+    const fs::path tmp = fs::temp_directory_path(ec);
+    if (ec) {
+      *error = "cannot find a temporary folder: " + ec.message();
+      return {};
+    }
+    std::string pattern = (tmp / "neutts_mini-XXXXXX").string();
     if (::mkdtemp(pattern.data()) == nullptr) {
       *error = "cannot create a temporary folder for the voices";
       return {};

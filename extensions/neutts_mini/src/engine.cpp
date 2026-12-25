@@ -189,8 +189,12 @@ neutts_voice* Engine::ClonedVoice(const Request& request,
     *error = "voice cloning needs " + encoder.string();
     return nullptr;
   }
-  std::string pattern =
-      (fs::temp_directory_path() / "neutts_voice-XXXXXX").string();
+  const fs::path tmp = fs::temp_directory_path(ec);
+  if (ec) {
+    *error = "cannot find a temporary folder: " + ec.message();
+    return nullptr;
+  }
+  std::string pattern = (tmp / "neutts_voice-XXXXXX").string();
   if (::mkdtemp(pattern.data()) == nullptr) {
     *error = "cannot create a temporary folder for the cloned voice";
     return nullptr;
@@ -333,13 +337,24 @@ bool Engine::Synthesize(const Request& request, const AudioSink& sink,
         continue;
       }
     }
+    // Un trozo que solo tiene simbolos (una flecha, un emoji) se salta; el
+    // motor decide que se lee ("\u20ac" si, "\u2192" no).
+    if (status == NEUTTS_ERR_INVALID_ARG &&
+        why.find("nothing to say") != std::string::npos) {
+      neutts_audio_free(audio);
+      spoken = false;  // la pausa ya puesta sirve para el siguiente
+      continue;
+    }
     if (status != NEUTTS_OK) {
       *error = why;
       return false;
     }
-    if (cut)
-      std::fprintf(stderr,
-                   "neutts_mini: a piece reached the 30 s limit and was cut\n");
+    // Cortado y sin poder repetirlo: no dar el audio por completo.
+    if (cut) {
+      neutts_audio_free(audio);
+      *error = "incomplete speech: a piece reached the 30 s limit and was cut";
+      return false;
+    }
     if (!sink) {
       std::size_t n = 0;
       const float* pcm = neutts_audio_samples(audio, &n);
@@ -350,6 +365,10 @@ bool Engine::Synthesize(const Request& request, const AudioSink& sink,
   }
   if (stream.stopped) {
     *error = "cancelled";
+    return false;
+  }
+  if (*samples == 0) {
+    *error = "nothing to say in the text";
     return false;
   }
   return true;
