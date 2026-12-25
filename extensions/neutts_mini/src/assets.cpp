@@ -1,0 +1,81 @@
+#include "assets.hpp"
+
+#include <cstddef>
+#include <cstdlib>
+#include <fstream>
+#include <mutex>
+#include <system_error>
+#include <unistd.h>
+
+#include "neutts_assets_table.hpp"  // generado por extension.cmake
+
+namespace neutts_ext {
+namespace {
+
+namespace fs = std::filesystem;
+
+bool WriteAll(const fs::path& root, std::string* error) {
+  for (const Asset& asset : kAssets) {
+    const fs::path path = root / asset.name;
+    const auto size = static_cast<std::size_t>(asset.end - asset.begin);
+    std::error_code ec;
+    if (fs::file_size(path, ec) == size && !ec) continue;
+    fs::create_directories(path.parent_path(), ec);
+    // A un temporal y renombrando: otro proceso nunca ve medio archivo.
+    const fs::path tmp = path.string() + ".tmp" + std::to_string(::getpid());
+    {
+      std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+      out.write(reinterpret_cast<const char*>(asset.begin),
+                static_cast<std::streamsize>(size));
+      if (!out.flush()) {
+        *error = "cannot write " + tmp.string();
+        fs::remove(tmp, ec);
+        return false;
+      }
+    }
+    fs::rename(tmp, path, ec);
+    if (ec) {
+      *error = "cannot write " + path.string() + ": " + ec.message();
+      fs::remove(tmp, ec);
+      return false;
+    }
+  }
+  return true;
+}
+
+fs::path CacheRoot() {
+  if (const char* dir = std::getenv("NEUTTS_MINI_CACHE_DIR"); dir && *dir)
+    return dir;
+  if (const char* dir = std::getenv("XDG_CACHE_HOME"); dir && *dir)
+    return fs::path(dir) / "gufo" / "neutts_mini";
+  if (const char* dir = std::getenv("HOME"); dir && *dir)
+    return fs::path(dir) / ".cache" / "gufo" / "neutts_mini";
+  return {};
+}
+
+}  // namespace
+
+std::filesystem::path ExtractAssets(std::string* error) {
+  static std::mutex mutex;
+  const std::lock_guard<std::mutex> lock(mutex);
+
+  if (const fs::path root = CacheRoot(); !root.empty()) {
+    const fs::path dir = root / kAssetsHash;
+    if (WriteAll(dir, error)) return dir;
+  }
+  // Sin cache escribible: una carpeta privada del proceso (mkdtemp, para no
+  // confiar en una ruta predecible de /tmp).
+  static fs::path fallback;
+  if (fallback.empty()) {
+    std::string pattern =
+        (fs::temp_directory_path() / "neutts_mini-XXXXXX").string();
+    if (::mkdtemp(pattern.data()) == nullptr) {
+      *error = "cannot create a temporary folder for the voices";
+      return {};
+    }
+    fallback = pattern;
+  }
+  return WriteAll(fallback, error) ? fallback : fs::path{};
+}
+
+}  // namespace neutts_ext
