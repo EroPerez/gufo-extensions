@@ -103,3 +103,17 @@ generated audio).
 ## Tests
 
 `tests/text_split_test.cpp` checks the text splitting and needs neither Gufo nor the model.
+
+## Status
+
+Checked with Gufo built from source (CPU only, extension API 0.3.139, commit `c49fc82`):
+
+| Check | Result |
+|---|---|
+| Text splitting test | passes |
+| `gufo extension install` of this folder | builds and installs |
+| `gufo extension list` / `diagnose` | provider `neutts-mini-1` available |
+| `gufo serve tts` with placeholder GGUF files | the provider claims them, unpacks its 30 data and voice files and libneutts rejects them (`missing metadata`) |
+| **Speech with the real model** | **not tested yet** (the model is gated) |
+| Streaming, cancellation, voice cloning, Japanese | **not tested yet** |
+| Build inside the `gufo-runtime` container, ARM64 | **not tested** (the manifest says `linux`; only x86-64 was built) |
