@@ -3,7 +3,8 @@
 Text to speech for Gufo (`/v1/audio/speech`) with
 [NeuTTS Mini 1](https://huggingface.co/neuphonic/neutts-mini-1) from Neuphonic
 ([code](https://github.com/neuphonic/neutts)). Provider and model ID: `neutts-mini-1`.
-It runs on the CPU (x86-64 needs AVX2, FMA and F16C); it does not use the GPU.
+It runs on the CPU (x86-64 needs AVX2, FMA and F16C); it does not use the GPU, because
+libneutts only has a CPU backend.
 
 Unlike the other extensions of this repository it does not reimplement the model: it
 builds Neuphonic's own C++ engine, `libneutts` (with ggml and ICU), at a pinned commit
